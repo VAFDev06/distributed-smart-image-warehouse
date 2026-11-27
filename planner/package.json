@@ -1,0 +1,10 @@
+{
+  "name": "smart-image-warehouse-planner",
+  "version": "2.0.0",
+  "description": "Automated background topic planner for Smart Image Warehouse",
+  "type": "module",
+  "main": "planner.js",
+  "scripts": {
+    "start": "node planner.js"
+  }
+}

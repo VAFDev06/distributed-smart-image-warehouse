@@ -1,0 +1,68 @@
+{
+  "3": {
+    "inputs": {
+      "seed": 42,
+      "steps": 4,
+      "cfg": 2.0,
+      "sampler_name": "lcm",
+      "scheduler": "sgm_uniform",
+      "denoise": 1,
+      "model": ["10", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["5", 0]
+    },
+    "class_type": "KSampler"
+  },
+  "4": {
+    "inputs": {"ckpt_name": "v1-5-pruned-emaonly.safetensors"},
+    "class_type": "CheckpointLoaderSimple"
+  },
+  "10": {
+    "inputs": {
+      "lora_name": "lcm-lora-sdv1-5.safetensors",
+      "strength_model": 1.0,
+      "strength_clip": 1.0,
+      "model": ["11", 0],
+      "clip": ["11", 1]
+    },
+    "class_type": "LoraLoader"
+  },
+  "11": {
+    "inputs": {
+      "lora_name": "claymation_style_v1.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8,
+      "model": ["4", 0],
+      "clip": ["4", 1]
+    },
+    "class_type": "LoraLoader"
+  },
+  "5": {
+    "inputs": {"width": 384, "height": 384, "batch_size": 1},
+    "class_type": "EmptyLatentImage"
+  },
+  "6": {
+    "inputs": {
+      "text": "cute claymation style, handmade plasticine clay figure, soft clay texture, cartoon, smooth studio lighting, encyclopedia illustration, single centered object, plain simple background, clear and easily recognizable, no text",
+      "clip": ["10", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "7": {
+    "inputs": {
+      "text": "text, watermark, logo, blurry, cropped, multiple objects, cluttered background, deformed, realistic photo",
+      "clip": ["10", 1]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "8": {
+    "inputs": {"samples": ["3", 0], "vae": ["4", 2]},
+    "class_type": "VAEDecode"
+  },
+  "9": {
+    "inputs": {"filename_prefix": "BT03_1.1", "images": ["8", 0]},
+    "class_type": "SaveImage"
+  }
+}
+

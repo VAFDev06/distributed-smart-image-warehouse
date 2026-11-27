@@ -1,0 +1,27 @@
+{
+  "name": "smart-image-warehouse",
+  "version": "2.0.0",
+  "description": "Smart Image Warehouse — AI-powered image generation, semantic discovery, and intelligent asset management platform",
+  "type": "module",
+  "scripts": {
+    "start": "node backend/src/server.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "migrate": "npm --prefix backend run migrate",
+    "test": "node --test tests/*.test.js",
+    "test:integration": "node scripts/test_suite.js",
+    "seed": "node scripts/seed_images.js",
+    "simulate-workers": "node scripts/simulate_workers.js",
+    "compose:up": "docker compose up -d",
+    "compose:down": "docker compose down",
+    "compose:logs": "docker compose logs -f"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.4",
+    "dotenv": "^16.4.5",
+    "minio": "^7.1.3",
+    "pg": "^8.12.0",
+    "uuid": "^10.0.0"
+  }
+}

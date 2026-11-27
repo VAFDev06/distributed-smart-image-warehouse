@@ -1,0 +1,65 @@
+# ============================================================================
+# Distributed Node: bt03-w1
+# Services: AI Workers (1.1, 1.2) + Node Exporter
+# Configure node IPs and secrets in deploy/bt03-w1/.env (see .env.example).
+# ============================================================================
+
+services:
+  worker_1_1:
+    build: ../../worker
+    container_name: siw_worker_1_1
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9201:9200"
+    extra_hosts:
+      - "bt03-data:${DATA_HOST}"
+      - "bt03-core:${CORE_HOST}"
+    environment:
+      - AI_CODE=1.1
+      - MEMBER_ID=1
+      - MEMBER_NAME=Worker Cluster A
+      - VM=bt03-w1
+      - MODEL_ID=SD 1.5 + LCM-LoRA + Claymation LoRA
+      - ENGINE=${ENGINE:-comfyui}
+      - COMFYUI_HOST=http://${COMFYUI_HOST_IP}:8188
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${DATA_HOST}:5672/${RABBITMQ_VHOST}
+      - BACKEND_URL=http://${CORE_HOST}:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN}
+    networks:
+      - worker_net
+
+  worker_1_2:
+    build: ../../worker
+    container_name: siw_worker_1_2
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9202:9200"
+    extra_hosts:
+      - "bt03-data:${DATA_HOST}"
+      - "bt03-core:${CORE_HOST}"
+    environment:
+      - AI_CODE=1.2
+      - MEMBER_ID=1
+      - MEMBER_NAME=Worker Cluster A
+      - VM=bt03-w1
+      - MODEL_ID=SD-Turbo (Fast Stylized)
+      - ENGINE=${ENGINE:-comfyui}
+      - COMFYUI_HOST=http://${COMFYUI_HOST_IP}:8188
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${DATA_HOST}:5672/${RABBITMQ_VHOST}
+      - BACKEND_URL=http://${CORE_HOST}:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN}
+    networks:
+      - worker_net
+
+  node_exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: siw_node_exporter_w1
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9100:9100"
+    networks:
+      - worker_net
+
+networks:
+  worker_net:
+    driver: bridge

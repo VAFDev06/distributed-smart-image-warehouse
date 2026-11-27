@@ -1,0 +1,95 @@
+# ============================================================================
+# Distributed Node: bt03-core
+# Services: Nginx Gateway, React Frontend, Express Backend, CLIP Service, Planner
+# Configure node IPs and secrets in deploy/bt03-core/.env (see .env.example).
+# ============================================================================
+
+services:
+  gateway:
+    build: ../../gateway
+    container_name: siw_gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-80}:80"
+    environment:
+      - MINIO_UPSTREAM=${DATA_HOST}:9000
+    extra_hosts:
+      - "minio:${DATA_HOST}"
+      - "bt03-data:${DATA_HOST}"
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - core_net
+
+  frontend:
+    build: ../../frontend
+    container_name: siw_frontend
+    restart: unless-stopped
+    networks:
+      - core_net
+
+  backend:
+    build: ../../backend
+    container_name: siw_backend
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:3000:3000"
+    extra_hosts:
+      - "bt03-data:${DATA_HOST}"
+      - "bt03-mon:${MON_HOST}"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - INTERNAL_PORT=3001
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${DATA_HOST}:5432/${POSTGRES_DB}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${DATA_HOST}:5672/${RABBITMQ_VHOST}
+      - MINIO_ENDPOINT=${DATA_HOST}
+      - MINIO_PORT=9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD}
+      - MINIO_PUBLIC_URL=/media
+      - CLIP_SERVICE_URL=http://clip_service:8001
+      - NTFY_URL=${NTFY_URL:-}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+    depends_on:
+      - clip_service
+    networks:
+      - core_net
+
+  clip_service:
+    build: ../../embed
+    container_name: siw_clip
+    restart: unless-stopped
+    networks:
+      - core_net
+
+  planner:
+    build: ../../planner
+    container_name: siw_planner
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN}
+      - PLANNER_MAX_QUEUE=${PLANNER_MAX_QUEUE:-20}
+    depends_on:
+      - backend
+    networks:
+      - core_net
+
+  node_exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: siw_node_exporter_core
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9100:9100"
+    networks:
+      - core_net
+
+networks:
+  core_net:
+    driver: bridge

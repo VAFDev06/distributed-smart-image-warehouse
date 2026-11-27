@@ -1,0 +1,103 @@
+# ============================================================================
+# Distributed Node: bt03-mon
+# Services: Prometheus, Grafana, Loki, Uptime Kuma, ntfy, Node Exporter
+# Configure node IPs and secrets in deploy/bt03-mon/.env (see .env.example).
+# ============================================================================
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: siw_prometheus
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9090:9090"
+    extra_hosts:
+      - "bt03-core:${CORE_HOST}"
+      - "bt03-data:${DATA_HOST}"
+      - "bt03-w1:${W1_HOST}"
+    volumes:
+      - ../../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ../../monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=14d'
+    networks:
+      - mon_net
+
+  grafana:
+    image: grafana/grafana:10.4.3
+    container_name: siw_grafana
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ../../monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ../../monitoring/grafana/dashboards:/etc/grafana/dashboards
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - mon_net
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: siw_ntfy
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:8080:8080"
+    volumes:
+      - ../../monitoring/ntfy/server.yml:/etc/ntfy/server.yml
+      - ntfy_data:/var/cache/ntfy
+    command: serve --config /etc/ntfy/server.yml
+    networks:
+      - mon_net
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: siw_loki
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:3100:3100"
+    volumes:
+      - ../../monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml
+      - loki_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - mon_net
+
+  uptime_kuma:
+    image: louislam/uptime-kuma:1.23.13-alpine
+    container_name: siw_uptime_kuma
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:3002:3001"
+    volumes:
+      - kuma_data:/app/data
+    networks:
+      - mon_net
+
+  node_exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: siw_node_exporter_mon
+    restart: unless-stopped
+    ports:
+      - "${TAILSCALE_BIND_IP:-0.0.0.0}:9100:9100"
+    networks:
+      - mon_net
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  ntfy_data:
+  loki_data:
+  kuma_data:
+
+networks:
+  mon_net:
+    driver: bridge

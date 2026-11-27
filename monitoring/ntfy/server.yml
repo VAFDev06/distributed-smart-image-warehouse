@@ -1,0 +1,7 @@
+# Self-hosted ntfy server configuration for Smart Image Warehouse monitoring node
+base-url: "http://bt03-mon:8080"
+listen-http: ":8080"
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "12h"
+upstream-base-url: "https://ntfy.sh"
+auth-default-access: "read-write"

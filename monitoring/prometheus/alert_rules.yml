@@ -1,0 +1,29 @@
+groups:
+  - name: smart_image_warehouse_alerts
+    rules:
+      - alert: AIWorkerOffline
+        expr: bt03_worker_online == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AI Worker {{ $labels.ai_code }} offline for > 1 minute"
+          description: "Worker {{ $labels.ai_code }} stopped reporting healthy heartbeats."
+
+      - alert: HighQueueBacklog
+        expr: bt03_queue_messages > 50
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Generation queue backlog exceeds 50 jobs"
+          description: "Currently {{ $value }} jobs are pending in gen.tasks."
+
+      - alert: LowGPUVram
+        expr: bt03_gpu_vram_free_mb > 0 and bt03_gpu_vram_free_mb < 300
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU VRAM below 300 MB on worker {{ $labels.ai_code }}"
+          description: "Low free VRAM may trigger out-of-memory errors during ComfyUI inference."

@@ -1,0 +1,79 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": 1,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Smart Image Warehouse — Operational Overview",
+      "type": "row"
+    },
+    {
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "mappings": [] }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "id": 1,
+      "options": { "reduceOptions": { "values": false, "calcs": ["lastNotNull"] }, "orientation": "auto", "textMode": "auto", "colorMode": "value" },
+      "pluginVersion": "10.0.0",
+      "targets": [{ "expr": "sum(bt03_images_total)", "legendFormat": "Total Images", "refId": "A" }],
+      "title": "Total Warehouse Assets",
+      "type": "stat"
+    },
+    {
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 1 },
+      "id": 2,
+      "options": { "reduceOptions": { "values": false, "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "sum(bt03_worker_online)", "legendFormat": "Online Workers", "refId": "A" }],
+      "title": "Online AI Workers",
+      "type": "stat"
+    },
+    {
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 15 }, { "color": "red", "value": 35 }] } }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 1 },
+      "id": 3,
+      "options": { "reduceOptions": { "values": false, "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "targets": [{ "expr": "bt03_queue_messages", "legendFormat": "Pending Jobs", "refId": "A" }],
+      "title": "RabbitMQ Queue Backlog",
+      "type": "stat"
+    },
+    {
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "unit": "ms" }, "overrides": [] },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 1 },
+      "id": 4,
+      "options": { "reduceOptions": { "values": false, "calcs": ["lastNotNull"] } },
+      "targets": [{ "expr": "rate(bt03_job_duration_seconds_sum[5m]) / rate(bt03_job_duration_seconds_count[5m]) * 1000", "legendFormat": "Latency", "refId": "A" }],
+      "title": "Average Generation Latency",
+      "type": "stat"
+    },
+    {
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 6 },
+      "id": 5,
+      "options": { "legend": { "showLegend": true } },
+      "targets": [{ "expr": "bt03_images_total", "legendFormat": "Engine {{ai_code}}", "refId": "A" }],
+      "title": "Cumulative Assets by AI Engine",
+      "type": "timeseries"
+    },
+    {
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 6 },
+      "id": 6,
+      "options": { "legend": { "showLegend": true } },
+      "targets": [{ "expr": "bt03_gpu_vram_free_mb", "legendFormat": "VRAM Engine {{ai_code}} (MB)", "refId": "A" }],
+      "title": "Free GPU VRAM per Worker (MB)",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["smart-image-warehouse", "ai", "observability"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "Smart Image Warehouse Overview",
+  "uid": "siw-system-overview",
+  "version": 2
+}

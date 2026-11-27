@@ -1,0 +1,11 @@
+# Cloudflare Tunnel configuration template for Smart Image Warehouse Gateway
+# Exposes the Nginx Gateway (port 80) securely over HTTPS without opening inbound firewall ports.
+
+tunnel: <YOUR_TUNNEL_UUID>
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: images.example.com
+    service: http://gateway:80
+
+  - service: http_status:404

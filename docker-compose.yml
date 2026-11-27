@@ -1,0 +1,308 @@
+# ============================================================================
+# Smart Image Warehouse — Local & All-in-One Docker Compose Stack
+# Configure credentials in .env (copy from .env.example before running).
+# ============================================================================
+
+services:
+  gateway:
+    build: ./gateway
+    container_name: siw_gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-80}:80"
+    environment:
+      - MINIO_UPSTREAM=minio:9000
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+      minio:
+        condition: service_started
+    networks:
+      - warehouse_net
+
+  frontend:
+    build: ./frontend
+    container_name: siw_frontend
+    restart: unless-stopped
+    networks:
+      - warehouse_net
+
+  backend:
+    build: ./backend
+    container_name: siw_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - PORT=3000
+      - INTERNAL_PORT=3001
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-warehouse_user}:${POSTGRES_PASSWORD:-change_this_db_password}@postgres:5432/${POSTGRES_DB:-image_warehouse}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-warehouse_user}:${RABBITMQ_PASSWORD:-change_this_mq_password}@rabbitmq:5672/${RABBITMQ_VHOST:-warehouse}
+      - MINIO_ENDPOINT=minio
+      - MINIO_PORT=9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-change_this_minio_password}
+      - MINIO_PUBLIC_URL=/media
+      - CLIP_SERVICE_URL=http://clip_service:8001
+      - NTFY_URL=${NTFY_URL:-http://ntfy:8080}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      clip_service:
+        condition: service_started
+    networks:
+      - warehouse_net
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: siw_postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-warehouse_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-change_this_db_password}
+      - POSTGRES_DB=${POSTGRES_DB:-image_warehouse}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-warehouse_user} -d ${POSTGRES_DB:-image_warehouse}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    networks:
+      - warehouse_net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: siw_rabbitmq
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:15692:15692"
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-warehouse_user}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:-change_this_mq_password}
+      - RABBITMQ_DEFAULT_VHOST=${RABBITMQ_VHOST:-warehouse}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - warehouse_net
+
+  minio:
+    image: minio/minio:latest
+    container_name: siw_minio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-change_this_minio_password}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - warehouse_net
+
+  clip_service:
+    build: ./embed
+    container_name: siw_clip
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8001:8001"
+    networks:
+      - warehouse_net
+
+  planner:
+    build: ./planner
+    container_name: siw_planner
+    restart: unless-stopped
+    environment:
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+      - PLANNER_MAX_QUEUE=${PLANNER_MAX_QUEUE:-20}
+      - PLANNER_INTERVAL_MS=${PLANNER_INTERVAL_MS:-10000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - warehouse_net
+
+  worker_1_1:
+    build: ./worker
+    container_name: siw_worker_1_1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9201:9200"
+    environment:
+      - AI_CODE=1.1
+      - MEMBER_ID=1
+      - MEMBER_NAME=Worker Cluster A
+      - VM=local-dev
+      - MODEL_ID=SD 1.5 + LCM-LoRA + Claymation LoRA
+      - ENGINE=${WORKER_ENGINE:-cpu}
+      - COMFYUI_HOST=${COMFYUI_HOST:-http://host.docker.internal:8188}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-warehouse_user}:${RABBITMQ_PASSWORD:-change_this_mq_password}@rabbitmq:5672/${RABBITMQ_VHOST:-warehouse}
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - warehouse_net
+
+  worker_1_2:
+    build: ./worker
+    container_name: siw_worker_1_2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9202:9200"
+    environment:
+      - AI_CODE=1.2
+      - MEMBER_ID=1
+      - MEMBER_NAME=Worker Cluster A
+      - VM=local-dev
+      - MODEL_ID=SD-Turbo (Fast Stylized)
+      - ENGINE=${WORKER_ENGINE:-cpu}
+      - COMFYUI_HOST=${COMFYUI_HOST:-http://host.docker.internal:8188}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-warehouse_user}:${RABBITMQ_PASSWORD:-change_this_mq_password}@rabbitmq:5672/${RABBITMQ_VHOST:-warehouse}
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - warehouse_net
+
+  worker_3_1:
+    build: ./worker
+    container_name: siw_worker_3_1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9203:9200"
+    environment:
+      - AI_CODE=3.1
+      - MEMBER_ID=3
+      - MEMBER_NAME=Worker Cluster B
+      - VM=local-dev
+      - MODEL_ID=SD 1.5 Toon + LCM + Claymation LoRA
+      - ENGINE=${WORKER_ENGINE:-cpu}
+      - COMFYUI_HOST=${COMFYUI_HOST:-http://host.docker.internal:8188}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-warehouse_user}:${RABBITMQ_PASSWORD:-change_this_mq_password}@rabbitmq:5672/${RABBITMQ_VHOST:-warehouse}
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - warehouse_net
+
+  worker_3_2:
+    build: ./worker
+    container_name: siw_worker_3_2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9204:9200"
+    environment:
+      - AI_CODE=3.2
+      - MEMBER_ID=3
+      - MEMBER_NAME=Worker Cluster B
+      - VM=local-dev
+      - MODEL_ID=SDXS-512 (1-step Fast)
+      - ENGINE=${WORKER_ENGINE:-cpu}
+      - COMFYUI_HOST=${COMFYUI_HOST:-http://host.docker.internal:8188}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-warehouse_user}:${RABBITMQ_PASSWORD:-change_this_mq_password}@rabbitmq:5672/${RABBITMQ_VHOST:-warehouse}
+      - BACKEND_URL=http://backend:3000
+      - INTERNAL_TOKEN=${INTERNAL_API_TOKEN:-change_this_internal_token}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - warehouse_net
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: siw_ntfy
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./monitoring/ntfy/server.yml:/etc/ntfy/server.yml
+    command: serve --config /etc/ntfy/server.yml
+    networks:
+      - warehouse_net
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: siw_prometheus
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml
+    networks:
+      - warehouse_net
+
+  grafana:
+    image: grafana/grafana:10.4.3
+    container_name: siw_grafana
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:3002:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-change_this_grafana_password}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - warehouse_net
+
+volumes:
+  pgdata:
+  rabbitmq_data:
+  minio_data:
+
+networks:
+  warehouse_net:
+    driver: bridge
